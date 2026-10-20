@@ -557,6 +557,9 @@ Chạy API với checkpoint trên Google Drive: mở
 nhập đường dẫn backbone rồi chạy cell khởi động để lấy URL Cloudflare Tunnel.
 Xem [hướng dẫn Colab](docs/colab-api.vi.md) để chuẩn bị source và checkpoint.
 
+[Hướng dẫn sử dụng API](docs/api-usage.vi.md): lấy danh sách giọng, tạo audio,
+chỉnh temperature/tốc độ và tích hợp bằng cURL hoặc Python.
+
 | Model | Trạng thái | Định dạng | Thiết bị | Song ngữ | Tính năng | Tốc độ ([§4](#benchmarks)) |
 |---|---|---|---|---|---|---|
 | **VieNeu-TTS-v3** | 🔜 **Sắp ra mắt** | PyTorch | **GPU** | ✅ | ? | ? |

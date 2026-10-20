@@ -3,6 +3,9 @@
 API dùng v3 Turbo và cùng engine với API OpenAI streaming. Hợp đồng chi tiết ở
 [OpenAPI](openapi.voice-pro.yaml) và [thiết kế](tts-api-design.vi.md).
 
+Để gọi API từ ứng dụng, xem [hướng dẫn sử dụng API](api-usage.vi.md): danh sách
+giọng, tham số, ví dụ cURL/Python, OpenAI và xử lý lỗi.
+
 ## Khởi chạy
 
 Cài FFmpeg có encoder `libmp3lame`, `pcm_s16le`, `flac` và filter `rubberband`,
