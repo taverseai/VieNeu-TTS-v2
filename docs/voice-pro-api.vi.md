@@ -40,6 +40,27 @@ VIENEU_BACKEND=auto
 VIENEU_DEVICE=auto
 ```
 
+Để dùng một backbone cho mọi giọng LoRA, thay profile bằng:
+
+```dotenv
+VIENEU_MODEL_PROFILE="VieNeu-TTS-v3-Turbo — Tất cả giọng LoRA (GPU)"
+```
+
+Profile này nạp backbone gốc trên Hub và đọc `adapter_voices_dir` từ YAML
+(đường dẫn tính theo thư mục YAML). `GET /v1/voices` trả tất cả giọng SDK và
+giọng LoRA hợp lệ; gửi ID trong `voice` của `POST /v1/tts` để tự chuyển adapter.
+Thêm training bundle và ZIP merged vào thư mục giọng mới dưới `finetune/voices`,
+rồi gọi `POST /v1/voices/refresh` với Bearer key, không cần body.
+Response chứa `data` (danh sách đầy đủ), `adapter_voices` và `errors` cho từng
+thư mục không nạp được. Sau đó `GET /v1/voices` cũng trả danh sách mới.
+GET không tự giải nén hoặc quét ổ đĩa. Backbone không bị tải lại khi cập nhật.
+Chỉ dùng LoRA thuần, cùng backbone/subfolder; xem [hướng dẫn fine-tune](../finetune/README.md).
+
+Capability của profile chung có `shared_backbone: true`,
+`supports_voice_refresh: true`, `supports_streaming: false`. Các lượt tạo audio
+được xử lý tuần tự. Thay profile cần restart server; request chọn giọng,
+không thay backbone. API profile vẫn không nhận upload để clone giọng.
+
 API đọc `repo`, `model_subfolder`, `requires_cuda` và `supports_streaming` từ
 profile. Đường dẫn `repo` tương đối tính theo thư mục chứa `config.yaml`.
 `VIENEU_CONFIG_PATH` cho phép dùng file YAML khác. `default: true` trong YAML

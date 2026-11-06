@@ -116,6 +116,7 @@ watermark = [
 # v3 Turbo on CUDA (PyTorch backend) — what the docker/Dockerfile.gpu image installs.
 # Install with: uv sync --extra cuda   (or: pip install vieneu[cuda])
 cuda = [
+    "peft>=0.13",
     "transformers",
     "safetensors",
     "torch==2.8.0",

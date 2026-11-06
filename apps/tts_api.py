@@ -42,7 +42,7 @@ class VoiceProMiddleware:
     async def __call__(self, scope, receive, send):
         path = scope.get("path", "")
         enabled = os.environ.get("VIENEU_VOICE_PRO_ENABLED", "0") == "1"
-        if scope["type"] != "http" or not enabled or not (path.startswith("/v1/tts") or path == "/v1/voices"):
+        if scope["type"] != "http" or not enabled or not (path.startswith("/v1/tts") or path == "/v1/voices" or path == "/v1/voices/refresh"):
             return await self.app(scope, receive, send)
         scope.setdefault("state", {})["tts_request_id"] = "tts_" + uuid.uuid4().hex
         response_started = False
@@ -170,6 +170,21 @@ def create_router(get_engine, auth) -> APIRouter:
         if engine.tts_settings is None:
             raise HTTPException(404, "Voice-Pro profile is disabled")
         return engine.tts_settings.capabilities(engine)
+
+    @router.post("/v1/voices/refresh")
+    def refresh_voices():
+        engine = get_engine()
+        if engine.tts_settings is None:
+            raise HTTPException(404, "Voice-Pro profile is disabled")
+        if engine.registry is None or not getattr(engine.tts, "adapter_voices_dir", None):
+            raise TtsError(400, "unsupported_parameter", "Select a shared LoRA model profile to refresh voices.")
+        engine.acquire(context=RenderContext(engine.queue_timeout + 1))
+        try:
+            result = engine.registry.refresh_adapters()
+            engine.builtin_voices = frozenset(engine.tts._preset_voices) | frozenset(engine.tts._voice_aliases)
+            return result
+        finally:
+            engine.release()
 
     @router.post("/v1/tts")
     async def synthesize(request: Request):

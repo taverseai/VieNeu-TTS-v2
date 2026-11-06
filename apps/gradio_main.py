@@ -145,6 +145,12 @@ for model_name, model_config in BACKBONE_CONFIGS.items():
     if model_config.get("mode") != "v3turbo":
         continue
     configured_model = dict(model_config)
+    if configured_model.get("requires_cuda") and not HAS_GPU:
+        configured_model["default"] = False
+    if configured_model.get("adapter_voices_dir"):
+        configured_model["adapter_voices_dir"] = os.path.abspath(os.path.join(
+            os.path.dirname(CONFIG_PATH), configured_model["adapter_voices_dir"]
+        ))
     if configured_model.get("local"):
         configured_model["repo"] = os.path.abspath(os.path.join(
             os.path.dirname(CONFIG_PATH), configured_model["repo"]
@@ -678,6 +684,7 @@ def load_model(backbone_choice: str, codec_choice: str, device_choice: str,
                     backend=v3_backend,
                     model_subfolder=backbone_config.get("model_subfolder", "update"),
                     precision=v3_precision,
+                    adapter_voices_dir=backbone_config.get("adapter_voices_dir"),
                     hf_token=custom_hf_token,
                 )
             elif "v2-Turbo" in backbone_choice:
@@ -2033,6 +2040,8 @@ with gr.Blocks(theme=theme, css=css, title="VieNeu-TTS", head=head_html) as demo
                             choices=[], value=None, label="Giọng mẫu", allow_custom_value=True,
                             info="Giọng bạn lưu ở tab Voice Cloning cũng nằm trong danh sách này.",
                         )
+                        btn_refresh_adapters = gr.Button("🔄 Cập nhật giọng LoRA", size="sm")
+                        adapter_refresh_status = gr.Markdown()
                         generation_mode = gr.Radio(
                             ["Standard (Một lần)"],
                             value="Standard (Một lần)",
@@ -2560,6 +2569,25 @@ with gr.Blocks(theme=theme, css=css, title="VieNeu-TTS", head=head_html) as demo
             _refresh_voice_caches()
             msg = f"✅ Đã lưu giọng **{v_id}** — đã có trong danh sách giọng mẫu của Đọc truyện, Hội thoại và SRT."
             return [gr.update(value=msg, visible=True), _user_voice_choices(), *_voice_list_updates(select_voice=v_id)]
+
+        def _refresh_adapters():
+            no_change = [gr.update()] * (2 + MAX_SPEAKERS)
+            if not model_loaded or tts is None or not getattr(tts, "adapter_voices_dir", None):
+                return ["Chọn và tải backbone **Tất cả giọng LoRA (GPU)** trước.", *no_change]
+            try:
+                names = tts.refresh_adapter_voices()
+                _refresh_voice_caches()
+                message = f"Đã cập nhật {len(names)} giọng LoRA: " + ", ".join(names)
+                if tts.adapter_voice_errors:
+                    message += "\n\nKhông nạp được:\n" + "\n".join(f"- {e}" for e in tts.adapter_voice_errors)
+                return [message, *_voice_list_updates()]
+            except Exception as exc:
+                return [f"Không cập nhật được giọng: {exc}", *no_change]
+
+        btn_refresh_adapters.click(
+            fn=_refresh_adapters,
+            outputs=[adapter_refresh_status, voice_select, srt_voice, *speaker_voice_dds],
+        )
 
         btn_save_voice.click(
             fn=_save_voice,

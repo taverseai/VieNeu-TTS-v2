@@ -132,6 +132,8 @@ class Engine:
                         max_streams=_env_int("VIENEU_MAX_STREAMS", 16))
         if self.profile is not None:
             kw.update(backbone_repo=str(self.profile.repo), model_subfolder=self.profile.model_subfolder)
+            if self.profile.adapter_voices_dir is not None:
+                kw["adapter_voices_dir"] = str(self.profile.adapter_voices_dir)
         log.info("⏳ loading backbone=%s (backend=%s device=%s)", self.backbone, backend, device)
         t = time.perf_counter()
         self.tts = Vieneu(mode=self.backbone, **kw)
@@ -207,6 +209,8 @@ class Engine:
                 "model_profile": self.profile.name if self.profile else None,
                 "model_subfolder": self.profile.model_subfolder if self.profile else "update",
                 "supports_streaming": self.supports_streaming,
+                "shared_backbone": bool(self.profile and self.profile.adapter_voices_dir is not None),
+                "supports_voice_refresh": bool(self.profile and self.profile.adapter_voices_dir is not None),
                 "voice_cloning_supported": self.profile is None}
 
     def enter_queue(self) -> None:

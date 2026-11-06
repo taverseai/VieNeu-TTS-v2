@@ -3,6 +3,16 @@ text_settings:
   max_total_chars_streaming: 3000
 
 backbone_configs:
+  "VieNeu-TTS-v3-Turbo — Tất cả giọng LoRA (GPU)":
+    default: true
+    mode: v3turbo
+    repo: pnnbao-ump/VieNeu-TTS-v3-Turbo
+    backend: pytorch
+    requires_cuda: true
+    model_subfolder: update
+    adapter_voices_dir: finetune/voices
+    supports_streaming: false
+    description: "Backbone chung cho mọi giọng fine-tune. Chọn giọng để tự chuyển LoRA; thêm training bundle và ZIP merged vào thư mục giọng rồi bấm Cập nhật giọng LoRA."
   "VieNeu-TTS-v3-Turbo — Alan (GPU)":
     mode: v3turbo
     repo: finetune/voices/alan/merged
@@ -31,7 +41,6 @@ backbone_configs:
     supports_streaming: false
     description: "Giọng Đạt Phi 02 đã fine-tune bằng LoRA. Dùng GPU NVIDIA/CUDA và giọng dựng sẵn Đạt Phi 02."
   "VieNeu-TTS-v3-Turbo — Đạt Phi 01 (GPU)":
-    default: true
     mode: v3turbo
     repo: finetune/voices/dat_phi_01/merged
     local: true

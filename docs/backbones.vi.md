@@ -10,6 +10,20 @@ Danh sách này dựa trên `src/vieneu/factory.py`, các constructor SDK và
 chọn checkpoint cụ thể từ `backbone_configs` trong `config.yaml`; để trống sẽ
 dùng repo `pnnbao-ump/VieNeu-TTS-v3-Turbo` mặc định.
 
+Để dùng chung backbone và chuyển giọng bằng LoRA:
+
+```dotenv
+VIENEU_MODEL_PROFILE="VieNeu-TTS-v3-Turbo — Tất cả giọng LoRA (GPU)"
+```
+
+Profile này dùng repo Hub gốc, `backend: pytorch`, `adapter_voices_dir:
+finetune/voices`, CUDA và không streaming. Server nạp backbone một lần;
+request chọn giọng qua `voice`. `GET /v1/voices` trả các giọng SDK cộng giọng
+LoRA. Thêm bundle giọng mới rồi gọi `POST /v1/voices/refresh` có Bearer key
+để nhập adapter và cập nhật registry mà không restart hoặc tải lại backbone.
+Các đường dẫn giọng được tính theo thư mục `config.yaml`. Registry được tách
+theo backbone, subfolder và thư mục adapter. Xem [cách thêm giọng](../finetune/README.md).
+
 | Profile local trong `config.yaml` | Thư mục `repo` | Giọng đi kèm |
 |---|---|---|
 | `VieNeu-TTS-v3-Turbo — Alan (GPU)` | `finetune/voices/alan/merged` | `Alan` |

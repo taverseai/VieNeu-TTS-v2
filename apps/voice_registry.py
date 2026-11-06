@@ -29,6 +29,9 @@ class VoiceRegistry:
             for voice_id in document["builtins"]:
                 target = tts.resolve_voice_name(voice_id)
                 if target is None:
+                    # Local adapter folders may be removed between API restarts.
+                    if voice_id in document.get("adapter_builtins", []):
+                        continue
                     raise ValueError(f"Built-in voice ID needs an explicit migration: {voice_id}")
                 self.builtins[voice_id] = target
             # Newly introduced presets get new IDs; previously published IDs stay fixed.
@@ -71,7 +74,9 @@ class VoiceRegistry:
         descriptor, temporary = tempfile.mkstemp(prefix="voices-", suffix=".tmp", dir=self.path.parent)
         try:
             with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
-                json.dump({"version": 1, "builtins": list(self.builtins), "users": users}, stream,
+                json.dump({"version": 1, "builtins": list(self.builtins), "users": users,
+                           "adapter_builtins": [key for key, target in self.builtins.items()
+                                                if self.tts._preset_voices[target].get("adapter_path")]}, stream,
                           ensure_ascii=False, allow_nan=False)
                 stream.flush()
                 os.fsync(stream.fileno())
@@ -101,6 +106,30 @@ class VoiceRegistry:
         metadata = sorted(self._published_metadata,
                           key=lambda entry: (entry.get("featured") is None, entry.get("featured") or 0))
         return [dict(entry, aliases=list(entry["aliases"])) for entry in metadata]
+
+    def refresh_adapters(self) -> dict:
+        """Import local voices and publish a complete registry without reloading weights.
+
+        Caller holds the engine admission slot. Previously issued snapshots keep
+        their adapter_path, so queued synthesis cannot silently use base weights.
+        """
+        with self.lock:
+            names = self.tts.refresh_adapter_voices()
+            previous = self.builtins
+            current = {key: target for key, target in previous.items()
+                       if target in self.tts._preset_voices}
+            for name in self.tts._preset_voices:
+                if name not in self.users and name not in current.values():
+                    current[name] = name
+            self.builtins = current
+            try:
+                self._commit(self.users)
+            except BaseException:
+                self.builtins = previous
+                raise
+            self._publish()
+            return {"object": "list", "data": self.list_voices(),
+                    "adapter_voices": names, "errors": list(self.tts.adapter_voice_errors)}
 
     @staticmethod
     def _metadata(voice_id: str, name: str, entry: dict, aliases: list) -> dict:

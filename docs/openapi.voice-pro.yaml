@@ -135,6 +135,50 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '503':
           $ref: '#/components/responses/Unavailable'
+  /v1/voices/refresh:
+    post:
+      operationId: refreshAdapterVoices
+      summary: Import local LoRA voices without reloading the shared backbone
+      description: >-
+        Requires the Voice-Pro shared LoRA model profile. No request body.
+        Waits for the engine admission slot before importing local bundles.
+        GET /v1/voices subsequently returns the updated registry. Invalid voice
+        folders are skipped and reported in errors; valid voices remain usable.
+      responses:
+        '200':
+          description: Complete voice list and per-folder import errors.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [object, data, adapter_voices, errors]
+                properties:
+                  object:
+                    type: string
+                    const: list
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Voice'
+                  adapter_voices:
+                    type: array
+                    items:
+                      type: string
+                  errors:
+                    type: array
+                    items:
+                      type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/Busy'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /v1/tts/capabilities:
     get:
       operationId: getTtsCapabilities
@@ -332,6 +376,12 @@ components:
         supports_streaming:
           type: boolean
           description: Whether the selected checkpoint permits streaming on the OpenAI route.
+        shared_backbone:
+          type: boolean
+          description: Whether voice selection activates LoRA adapters on one base model.
+        supports_voice_refresh:
+          type: boolean
+          description: Whether POST /v1/voices/refresh is supported by the selected profile.
         voice_cloning_supported:
           type: boolean
           description: False for local fine-tuned profiles, which use their bundled voices.

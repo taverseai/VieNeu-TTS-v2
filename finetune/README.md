@@ -102,6 +102,47 @@ Lưu ý: model merge được dạy cho **một giọng**; muốn nó clone gi�
 
 ## 5. Dùng model fine-tune trong VieNeu-TTS web
 
+### Một backbone cho nhiều giọng LoRA (GPU)
+
+Chạy `run_web_local.bat` hoặc `uv run --extra cuda vieneu-web`, chọn
+**VieNeu-TTS-v3-Turbo — Tất cả giọng LoRA (GPU)** rồi tải model một lần.
+Chọn Alan, Đạt Phi hoặc giọng fine-tune khác trong **Giọng mẫu**. SDK tự kích hoạt
+adapter và embedding tương ứng, giữ nguyên backbone gốc trong bộ nhớ.
+Các lựa chọn backbone merged riêng vẫn dùng được.
+
+Để thêm giọng sau khi fine-tune, tạo một thư mục riêng:
+
+```text
+finetune/voices/ten_giong/
+  *_training_bundle.zip
+  *_merged.zip
+```
+
+Bấm **Cập nhật giọng LoRA** trong tab Đọc truyện. Không cần khởi động lại web,
+tải lại backbone hoặc khai báo từng giọng trong `config.yaml`. Hệ thống lấy đúng
+`selected_adapter` trong `notebook_manifest.json`, giải nén adapter vào `adapter/`
+và lấy embedding từ `merged/voices_v3_turbo.json` hoặc ZIP merged. Không giải nén
+thêm toàn bộ weights merged. Các tệp đã nhập không bị ghi đè; muốn thay phiên bản
+giọng, dùng thư mục mới và tên giọng mới. Không sửa adapter đang được nạp.
+
+Đổi tên giọng bằng cách sửa khóa trong `presets` và `default_voice` của
+`finetune/voices/ten_giong/voices_v3_turbo.json`, sau đó cập nhật danh sách.
+Tên mặc định `Giong cua toi` được đổi theo tên thư mục để tránh trùng.
+Nếu tự chép `adapter/` thay vì dùng bundle, cần `adapter_config.json`,
+`adapter_model.safetensors`, thông tin giọng ở JSON cấp thư mục giọng, và
+`base_model_name_or_path` trong adapter config phải khớp backbone gốc.
+
+Hiện hỗ trợ adapter LoRA thuần (`bias=none`, không `--unfreeze`), cùng backbone
+và subfolder `update`. Backbone Hub có thể thay đổi theo thời gian; bundle cũ
+không ghi revision weights nên cần giữ đúng bản gốc đã dùng khi huấn luyện.
+Giọng có cấu hình không tương thích sẽ bị bỏ qua và được báo ở nút cập nhật.
+Adapter được nạp lười ở lần dùng đầu và giữ trong bộ nhớ để chuyển lại nhanh.
+Giọng dựng sẵn/Voice Cloning tự tắt adapter để dùng weights gốc.
+Các lượt tổng hợp dùng chung backbone được thực hiện tuần tự, kể cả streaming;
+chế độ này dùng đường PyTorch thông thường, chưa dùng batch/CUDA graph tối ưu.
+
+### Backbone merged riêng cho từng giọng
+
 Giải nén file `*_merged.zip` vào thư mục giọng, ví dụ `finetune/voices/dat_phi_01/`. Thư mục kết quả phải có `merged/update/model.safetensors` và `merged/voices_v3_turbo.json`.
 
 Khai báo model trong `backbone_configs` của `config.yaml` (tên lựa chọn nên chứa `v3-Turbo` để giao diện bật các chức năng v3):
@@ -126,7 +167,7 @@ Nếu chưa có môi trường GPU, cài bằng `uv sync --extra cuda`. Khởi �
 uv run --extra cuda vieneu-web
 ```
 
-Mở `http://127.0.0.1:7860`, chọn **VieNeu-TTS-v3-Turbo — Đạt Phi 01 (GPU)** trong danh sách model, chọn Device **Auto** hoặc **CUDA**, rồi bấm tải model. Trong giọng có sẵn, chọn **Đạt Phi**, nhập văn bản và tạo audio. Bản local Đạt Phi đã đổi tên preset từ `Giong cua toi` thành `Đạt Phi` và giữ tên cũ làm alias; model này được chọn sẵn trong giao diện bằng `default: true` ở config. Giọng chỉ xuất hiện sau khi tải model tương ứng. SDK tự đọc embedding từ `voices_v3_turbo.json`, không cần upload audio mẫu. Model này hiện cần GPU NVIDIA; chưa có bản ONNX fine-tune cho CPU. Lần đầu cần Internet để tải codec MOSS nếu chưa có trong cache.
+Mở `http://127.0.0.1:7860`, chọn **VieNeu-TTS-v3-Turbo — Đạt Phi 01 (GPU)** trong danh sách model, chọn Device **Auto** hoặc **CUDA**, rồi bấm tải model. Trong giọng có sẵn, chọn **Đạt Phi**, nhập văn bản và tạo audio. Bản local Đạt Phi đã đổi tên preset từ `Giong cua toi` thành `Đạt Phi` và giữ tên cũ làm alias. Giọng chỉ xuất hiện sau khi tải model tương ứng. SDK tự đọc embedding từ `voices_v3_turbo.json`, không cần upload audio mẫu. Model này hiện cần GPU NVIDIA; chưa có bản ONNX fine-tune cho CPU. Lần đầu cần Internet để tải codec MOSS nếu chưa có trong cache.
 
 ### Windows: lưu cache và file tạm ngay trong repo
 

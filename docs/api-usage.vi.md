@@ -31,6 +31,7 @@ cập nhật URL mới trong ứng dụng. Xem [hướng dẫn Colab](colab-api.
 | GET | `/health` | Kiểm tra server sẵn sàng; không cần Bearer key |
 | GET | `/v1/models` | Model/checkpoint và runtime đang chạy |
 | GET | `/v1/voices` | Danh sách giọng và ID để tổng hợp |
+| POST | `/v1/voices/refresh` | Nhập giọng LoRA mới và cập nhật danh sách trên backbone chung |
 | GET | `/v1/tts/capabilities` | Định dạng, giới hạn, tham số đang hỗ trợ |
 | POST | `/v1/tts` | Tạo file MP3, WAV hoặc FLAC hoàn chỉnh |
 | POST | `/v1/audio/speech` | Giao diện tương thích OpenAI; hỗ trợ WAV/PCM |
@@ -40,6 +41,12 @@ cập nhật URL mới trong ứng dụng. Xem [hướng dẫn Colab](colab-api.
 `VIENEU_VOICE_PRO_ENABLED=1`. Notebook đã bật cấu hình này.
 
 ## 3. Lấy danh sách giọng
+
+Với backbone LoRA dùng chung, danh sách gồm cả giọng SDK và các adapter đã nạp
+metadata. Sau khi quản trị viên thêm bundle giọng trên server, gọi
+`POST /v1/voices/refresh` với cùng Bearer key (không cần body), rồi lấy lại danh
+sách. Response cập nhật cũng có `data`, `adapter_voices` và `errors`.
+Capability `supports_voice_refresh` cho biết server có hỗ trợ thao tác này.
 
 ```http
 GET /v1/voices

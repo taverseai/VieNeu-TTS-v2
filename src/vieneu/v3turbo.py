@@ -14,6 +14,9 @@ but it is ignored.
 """
 import logging
 import threading
+from contextlib import nullcontext
+from functools import wraps
+import inspect
 from pathlib import Path
 from typing import Any, Dict, Generator, List, Optional, Tuple, Union
 
@@ -47,6 +50,24 @@ def _cap_frames(sampling: dict, cap: int) -> dict:
     return out
 
 logger = logging.getLogger("Vieneu.V3Turbo")
+
+
+def _adapter_inference(method):
+    """Keep one adapter active for the entire request, including streaming yields."""
+    if inspect.isgeneratorfunction(method):
+        @wraps(method)
+        def stream(self, *args, **kwargs):
+            lock = self._adapter_lock if getattr(self, "_adapter_manager", None) is not None else nullcontext()
+            with lock:
+                yield from method(self, *args, **kwargs)
+        return stream
+
+    @wraps(method)
+    def call(self, *args, **kwargs):
+        lock = self._adapter_lock if getattr(self, "_adapter_manager", None) is not None else nullcontext()
+        with lock:
+            return method(self, *args, **kwargs)
+    return call
 
 
 def _featured_rank(v: dict) -> Optional[int]:
@@ -149,6 +170,7 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         max_batch_size: int = 32,   # GPU/PyTorch: trần số chunk gộp vào một forward (static batching). Batch thực = min(số_chunk, max_batch_size). Bỏ qua trên CPU/ONNX.
         max_streams: int = 16,   # GPU/PyTorch: số luồng `infer_stream` phục vụ đồng thời (continuous batching, một CUDA graph). Đo trên RTX 3060: 8 luồng chunk đầu ~135 ms, 16 ~200 ms, 32 ~260 ms. Bỏ qua trên CPU/ONNX.
         babble_retries: int = BABBLE_MAX_RETRIES,   # chunk <= 3 tiếng mà "nói thêm" (nhiều cụm âm hơn số tiếng) thì sinh lại tối đa N lần; 0 = tắt
+        adapter_voices_dir: Optional[str] = None,
         **kwargs: Any,
     ):
         super().__init__()
@@ -226,6 +248,52 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         self.max_streams = max(1, int(max_streams))
         self._stream_sched = None
         self._stream_lock = threading.Lock()
+        # A sync streaming generator can be resumed by a different Gradio worker.
+        # Lock (unlike RLock) can be released by that worker on completion/close.
+        self._adapter_lock = threading.Lock()
+        self._adapter_manager = None
+        self.adapter_voices_dir = adapter_voices_dir
+        self._adapter_voice_names = set()
+        self._adapter_model_subfolder = model_subfolder
+        self.adapter_voice_errors = []
+        if adapter_voices_dir:
+            if self.backend != "pytorch":
+                raise ValueError("Giọng LoRA dùng chung backbone cần backend=pytorch.")
+            try:
+                import peft  # noqa: F401
+            except ImportError as exc:
+                raise RuntimeError("Thiếu PEFT. Chạy: uv pip install peft>=0.13") from exc
+            from .adapter_voices import VoiceAdapterManager
+            self._adapter_manager = VoiceAdapterManager(self.engine.model)
+            self.refresh_adapter_voices()
+
+    def refresh_adapter_voices(self):
+        """Import new local bundles and update presets without reloading the backbone."""
+        if not self.adapter_voices_dir:
+            return []
+        from .adapter_voices import discover_voices
+        with self._adapter_lock:
+            voices, errors = discover_voices(
+                self.adapter_voices_dir, self.backbone_repo, self._adapter_model_subfolder)
+            # A removed bundle must not leave a selectable stale preset.
+            for name in self._adapter_voice_names:
+                self._preset_voices.pop(name, None)
+            for name, preset in voices.items():
+                if name in self._preset_voices:
+                    errors.append(f"Tên giọng trùng giọng có sẵn: {name}")
+                    continue
+                preset["speaker_emb"] = np.asarray(preset["speaker_emb"], dtype=np.float32)
+                codes = preset.get("codes")
+                preset["codes"] = strip_encoder_pad_frame(np.asarray(codes, dtype=np.int64)) if codes is not None else None
+                preset["featured"] = _featured_rank(preset)
+                self._preset_voices[name] = preset
+            self._adapter_voice_names = {n for n in voices if self._preset_voices.get(n, {}).get("adapter_path")}
+            if self._default_voice not in self._preset_voices:
+                self._default_voice = next(iter(self._preset_voices), None)
+            self.adapter_voice_errors = errors
+            for error in errors:
+                logger.warning("Không nạp được giọng LoRA: %s", error)
+            return sorted(self._adapter_voice_names)
 
     # ── Preset voices (speaker embedding + reference codes) ─────────────────────
     def _load_v3_voices(self) -> None:
@@ -473,6 +541,8 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         Precedence: cloned ``ref_audio`` → preset ``voice`` (name or dict) → default preset.
         """
         if ref_audio is not None:
+            if getattr(self, "_adapter_manager", None) is not None:
+                self._adapter_manager.activate(None)
             return self._enroll_reference(ref_audio, denoise=denoise, use_ref_codes=use_ref_codes)
         preset = None
         if isinstance(voice, str):
@@ -487,6 +557,8 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         if preset is None:
             raise ValueError("Provide a preset `voice` name or a `ref_audio` to clone.")
         codes = preset.get("codes") if use_ref_codes else None
+        if getattr(self, "_adapter_manager", None) is not None:
+            self._adapter_manager.activate(preset.get("adapter_path"))
         return preset["speaker_emb"], codes
 
     # ── Batched inference (GPU/PyTorch) ──────────────────────────────────────
@@ -497,7 +569,7 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         only applies to the ``pytorch`` backend. Importing it is deferred until the
         first batched call to keep the torch-free CPU path from touching torch.
         """
-        if self.backend != "pytorch":
+        if self.backend != "pytorch" or getattr(self, "_adapter_manager", None) is not None:
             return None
         if self._batch_engine is None:
             from .v3_turbo_serve import V3TurboBatchEngine
@@ -587,6 +659,7 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
                 wavs[j] = w
         return wavs
 
+    @_adapter_inference
     def infer(
         self,
         text: str,
@@ -637,6 +710,7 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
         )
         return self._apply_watermark(final_wav) if apply_watermark else final_wav
 
+    @_adapter_inference
     def infer_stream(
         self,
         text: str,
@@ -757,6 +831,7 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
                 if h is not None:
                     h.close()
 
+    @_adapter_inference
     def infer_batch(
         self,
         texts: List[str],
@@ -830,9 +905,11 @@ class V3TurboVieNeuTTS(BaseVieneuTTS):
             results.append(self._apply_watermark(joined) if apply_watermark else joined)
         return results
 
+    @_adapter_inference
     def close(self) -> None:
         if self._stream_sched is not None:
             self._stream_sched.close()
             self._stream_sched = None
         self.engine = None
         self._batch_engine = None
+        self._adapter_manager = None
