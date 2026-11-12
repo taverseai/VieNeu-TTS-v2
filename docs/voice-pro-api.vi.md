@@ -8,6 +8,24 @@ giọng, tham số, ví dụ cURL/Python, OpenAI và xử lý lỗi.
 
 ## Khởi chạy
 
+Trên Windows, nhấp đúp **`run_api_local.bat`** tại thư mục gốc dự án hoặc chạy:
+
+```powershell
+.\run_api_local.bat
+```
+
+Lần đầu, script tự tạo `.env` từ mẫu, sinh API key ngẫu nhiên và chọn backbone
+**Tất cả giọng LoRA (GPU)**. Nếu `.env` đã có, script sử dụng cấu hình đó.
+API mặc định ở `http://127.0.0.1:8000`, tài liệu tương tác ở `/docs`.
+Lấy key trong `.env` để dùng header Bearer. Nhấn `Ctrl+C` để dừng server.
+Script dùng `uv`, môi trường CUDA và lưu cache/file tạm trong `.runtime` như
+launcher web. Máy cần có FFmpeg để xuất audio; có thể đặt `VIENEU_FFMPEG_PATH`
+trong `.env` nếu FFmpeg không nằm trên PATH.
+
+Các tùy chọn PowerShell: `./run_api_local.ps1 -Check` kiểm tra đường dẫn,
+`-InitOnly` chỉ khởi tạo cấu hình và `-EnvFile ten-file.env` dùng file riêng.
+Đường dẫn file cấu hình tương đối được tính từ thư mục dự án.
+
 Cài FFmpeg có encoder `libmp3lame`, `pcm_s16le`, `flac` và filter `rubberband`,
 `volume`. Server kiểm tra chúng khi khởi động.
 

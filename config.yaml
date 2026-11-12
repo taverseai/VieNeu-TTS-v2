@@ -13,6 +13,24 @@ backbone_configs:
     adapter_voices_dir: finetune/voices
     supports_streaming: false
     description: "Backbone chung cho mọi giọng fine-tune. Chọn giọng để tự chuyển LoRA; thêm training bundle và ZIP merged vào thư mục giọng rồi bấm Cập nhật giọng LoRA."
+  "VieNeu-TTS-v3-Turbo — Chú Đạt (GPU)":
+    mode: v3turbo
+    repo: finetune/voices/chu-dat/merged
+    local: true
+    backend: pytorch
+    requires_cuda: true
+    model_subfolder: update
+    supports_streaming: false
+    description: "Giọng Chú Đạt đã fine-tune bằng LoRA. Dùng GPU NVIDIA/CUDA."
+  "VieNeu-TTS-v3-Turbo — Vân Sơn - Châu Tinh Tinh (GPU)":
+    mode: v3turbo
+    repo: finetune/voices/van-son-chau-tinh-tinh/merged
+    local: true
+    backend: pytorch
+    requires_cuda: true
+    model_subfolder: update
+    supports_streaming: false
+    description: "Giọng Vân Sơn - Châu Tinh Tinh đã fine-tune bằng LoRA. Dùng GPU NVIDIA/CUDA."
   "VieNeu-TTS-v3-Turbo — Alan (GPU)":
     mode: v3turbo
     repo: finetune/voices/alan/merged

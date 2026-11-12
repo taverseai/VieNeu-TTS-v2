@@ -1019,9 +1019,10 @@ def synthesize_speech(text: str, voice_choice: str, custom_audio, custom_text: s
                 # inline cues; phonemize TỪNG chunk khi dựng request.
                 v3_chunks, v3_gaps = normalize_to_chunks_v3_with_gaps(raw_text, max_chars=max_chars_chunk)
                 v3_bs = max(1, int(max_batch_size_run)) if use_batch else 1
+                v3_shared_adapters = bool(getattr(tts, "adapter_voices_dir", None))
                 v3_engine_dev = getattr(getattr(tts, "engine", None), "device", None)
                 v3_can_batch = (
-                    v3_bs > 1 and len(v3_chunks) > 1
+                    not v3_shared_adapters and v3_bs > 1 and len(v3_chunks) > 1
                     and v3_engine_dev is not None and v3_engine_dev.type == "cuda"
                 )
 
@@ -1065,11 +1066,22 @@ def synthesize_speech(text: str, voice_choice: str, custom_audio, custom_text: s
                             yield None, "⏹️ Đã dừng tạo giọng nói."
                             return
                         yield None, f"⏳ {v3_label}: Đang xử lý đoạn {i + 1}/{total_v3}..."
-                        ph = phonemize_text_with_emotions(chunk)
-                        chunk_wav = tts.engine.infer(
-                            phonemes=ph, speaker_emb=v3_speaker_emb, ref_codes=ref_codes,
-                            use_ref_codes=True,
-                            temperature=temperature, max_new_frames=300)
+                        if v3_shared_adapters:
+                            # SDK inference selects/disables the voice adapter under its
+                            # request lock. Direct engine calls skip both safeguards.
+                            chunk_wav = tts.infer(
+                                chunk, voice=v_id,
+                                ref_audio=custom_audio if mode_tab == "custom_mode" else None,
+                                denoise=denoise_ref, temperature=temperature,
+                                max_chars=max_chars_chunk, max_new_frames=300,
+                                batch_size=1, apply_watermark=False,
+                            )
+                        else:
+                            ph = phonemize_text_with_emotions(chunk)
+                            chunk_wav = tts.engine.infer(
+                                phonemes=ph, speaker_emb=v3_speaker_emb, ref_codes=ref_codes,
+                                use_ref_codes=True,
+                                temperature=temperature, max_new_frames=300)
                         now = time.time()
                         chunk_durations.append(now - last_t)
                         last_t = now
@@ -1480,10 +1492,10 @@ def _synthesize_conversation_v3(lines, mapping, temperature, max_chars_chunk, si
         return (np.asarray(emb, dtype=np.float32) if emb is not None else None,
                 np.asarray(rc) if rc is not None else None)
 
-    # CPU (ONNX) has no batched engine → run sequentially, one turn at a time.
+    # Shared LoRA also uses SDK inference: each turn must select its own adapter.
     dev = getattr(getattr(tts, "engine", None), "device", None)
     is_cuda = dev is not None and getattr(dev, "type", None) == "cuda"
-    if not is_cuda:
+    if not is_cuda or getattr(tts, "adapter_voices_dir", None):
         all_wavs = []
         for li, line in enumerate(lines):
             if _STOP_EVENT.is_set():
@@ -1509,7 +1521,7 @@ def _synthesize_conversation_v3(lines, mapping, temperature, max_chars_chunk, si
         final_wav = np.concatenate(all_wavs)
         with tempfile.NamedTemporaryFile(delete=False, suffix=".wav") as tmp:
             write_generated_audio(tmp.name, final_wav, sr)
-            yield tmp.name, f"✅ Hoàn tất hội thoại! ({len(lines)} câu, {time.time()-t0:.1f}s, CPU tuần tự)"
+            yield tmp.name, f"✅ Hoàn tất hội thoại! ({len(lines)} câu, {time.time()-t0:.1f}s, tuần tự)"
         cleanup_gpu_memory()
         return
 
