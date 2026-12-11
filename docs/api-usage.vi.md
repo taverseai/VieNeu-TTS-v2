@@ -1,7 +1,7 @@
 # Hướng dẫn sử dụng API VieNeu-TTS
 
 Tài liệu dành cho ứng dụng gọi API để chuyển văn bản thành audio. Áp dụng cho
-server local, Docker và notebook Colab có Cloudflare Tunnel.
+server local, Docker và notebook Colab hoặc Kaggle có Cloudflare Tunnel.
 
 ## 1. Thông tin cần có
 
@@ -22,6 +22,7 @@ Authorization: Bearer YOUR_API_KEY
 
 Với Colab, cần chạy cell khởi động đến khi thấy **SẴN SÀNG**. Khi mở lại tunnel,
 cập nhật URL mới trong ứng dụng. Xem [hướng dẫn Colab](colab-api.vi.md).
+Với Kaggle, xem [notebook và hướng dẫn gắn Dataset giọng LoRA](../notebooks/VieNeu_TTS_API_Kaggle.ipynb).
 Để tự chạy server, xem [cấu hình và triển khai](voice-pro-api.vi.md).
 
 ## 2. Các endpoint

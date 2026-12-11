@@ -147,4 +147,4 @@ def test_switching_local_checkpoints_does_not_reuse_the_previous_voice_registry(
     monkeypatch.setattr(api, "ENGINE", None)
     with TestClient(api.app, headers={"Authorization": "Bearer local-test-key"}) as client:
         assert [v["id"] for v in client.get("/v1/voices").json()["data"]] == ["unrelated-base-voice", "Beta"]
-        assert client.get("/v1/models").json()["data"][0]["id"] != first_id
+        assert client.get("/v1/models").json()["data"][0]["id"] == first_id

@@ -121,7 +121,9 @@ class Engine:
         self.supports_streaming = self.profile.supports_streaming if self.profile else True
         if not self.supports_streaming and not voice_pro:
             raise ValueError("Nonstreaming model profiles require VIENEU_VOICE_PRO_ENABLED=1")
-        self.model_id = f"{MODEL_ID}-local-{self.profile.storage_key}" if self.profile else MODEL_ID
+        # The public model ID is a stable API identifier. Profile/checkpoint
+        # details remain available separately in model_details().
+        self.model_id = f"{MODEL_ID}-local" if self.profile else MODEL_ID
         backend = os.environ.get("VIENEU_BACKEND", "auto")
         device = os.environ.get("VIENEU_DEVICE", "auto")
         if self.profile is not None:
